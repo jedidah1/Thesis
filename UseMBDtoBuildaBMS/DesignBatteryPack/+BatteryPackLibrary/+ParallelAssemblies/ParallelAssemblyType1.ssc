@@ -1,0 +1,134 @@
+component ParallelAssemblyType1
+    % ParallelAssemblyType1:2
+    % Parallel Assembly Block
+    %    Model resolution: Lumped
+    %    Number of cells: 3
+    %
+    %    MATLAB version: 24.2
+    %    Simscape Battery version: 24.2
+    %    Simscape code generated on: 21-May-2024 12:55:56
+
+    parameters
+        BatteryCapacityCell = {27,'A*hr'}; % Battery capacity
+        ExtrapolationMethodCell = {simscape.enum.extrapolation.nearest,'1'}; % Extrapolation method for all tables
+        SOCBreakpointsCell = {[0, .1, .25, .5, .75, .9, 1],'1'}; % State of charge breakpoints, SOC
+        TemperatureBreakpointsCell = {[278, 293, 313],'K'}; % Temperature breakpoints, T
+        OpenCircuitVoltageThermalCell = {[3.49, 3.5, 3.51; 3.55, 3.57, 3.56; 3.62, 3.63, 3.64; 3.71, 3.71, 3.72; 3.91, 3.93, 3.94; 4.07, 4.08, 4.08; 4.19, 4.19, 4.19],'V'}; % Open-circuit voltage, OCV(SOC,T)
+        VoltageRangeCell = {[0, inf],'V'}; % Terminal voltage operating range, [Min Max]
+        ResistanceSOCBreakpointsCell = {[0, .1, .25, .5, .75, .9, 1],'1'}; % State of charge breakpoints for resistance, SOC
+        ResistanceTemperatureBreakpointsCell = {[278, 293, 313],'K'}; % Temperature breakpoints for resistance, T
+        R0ThermalCell = {[.0117, .0085, .009; .011, .0085, .009; .0114, .0087, .0092; .0107, .0082, .0088; .0107, .0083, .0091; .0113, .0085, .0089; .0116, .0085, .0089],'Ohm'}; % Instantaneous resistance, R0(SOC,T)
+        BatteryThermalMassCell = {100,'J/K'}; % Battery thermal mass
+        CellBalancingClosedResistance = {0.01,'Ohm'}; % Cell balancing switch closed resistance
+        CellBalancingOpenConductance = {1e-8,'1/Ohm'}; % Cell balancing switch open conductance
+        CellBalancingThreshold = {0.5,'1'}; % Cell balancing switch operation threshold
+        CellBalancingResistance = {50,'Ohm'}; % Cell balancing shunt resistance
+        CoolantResistance = {1.2,'K/W'}; % Cell level coolant thermal path resistance
+    end
+
+    parameters(ExternalAccess=none)
+        P = 3; % Batteries in Parallel
+    end
+
+    inputs
+        enableCellBalancing = {0,'1'}; % CB
+    end
+
+    nodes
+        p = foundation.electrical.electrical; % +
+        n = foundation.electrical.electrical; % -
+        ClntH = foundation.thermal.thermal; % ClntH
+    end
+
+    variables
+        socCell = {value={1,'1'},priority=priority.high}; % Cell state of charge
+        numCycles = {value={0,'1'},priority=priority.high}; % Discharge cycles
+        batteryVoltage = {0,'V'}; % Terminal voltage
+        batteryCurrent = {0,'A'}; % Current (positive in)
+        batteryTemperature = {value={298.15,'K'},priority=priority.high}; % Temperature
+        vParallelAssembly = {value={0,'V'},priority=priority.none}; % Parallel Assembly Voltage
+        socParallelAssembly = {value={1,'1'},priority=priority.none}; % Parallel Assembly state of charge
+    end
+
+    intermediates
+        power_dissipated = Cell1.power_dissipated*(P-1); % Power dissipated by P-1 cells
+    end
+
+    equations
+        assert(length(socCell) == 1);
+        assert(length(numCycles) == 1);
+        assert(length(batteryVoltage) == 1);
+        assert(length(batteryCurrent) == 1);
+        assert(length(batteryTemperature) == 1);
+        assert(length(vParallelAssembly) == 1);
+        assert(length(socParallelAssembly) == 1);
+        vParallelAssembly == Cell1(1).p.v - Cell1(1).n.v;
+        socParallelAssembly == Cell1.stateOfCharge;
+        Cell1.stateOfCharge == socCell;
+        Cell1.numCycles == numCycles;
+        Cell1.batteryVoltage == batteryVoltage;
+        Cell1.batteryCurrent == batteryCurrent;
+        Cell1.batteryTemperature == batteryTemperature;
+    end
+
+    components(ExternalAccess=observe)
+        Cell1 = batt.cells.batteryEquivalentCircuit(BatteryCapacity = BatteryCapacityCell,ExtrapolationMethod = ExtrapolationMethodCell,...
+            SOCBreakpoints = SOCBreakpointsCell,...
+            TemperatureBreakpoints = TemperatureBreakpointsCell,OpenCircuitVoltageThermal = OpenCircuitVoltageThermalCell,...
+            VoltageRange = VoltageRangeCell,...
+            ResistanceSOCBreakpoints = ResistanceSOCBreakpointsCell,...
+            ResistanceTemperatureBreakpoints = ResistanceTemperatureBreakpointsCell,R0Thermal = R0ThermalCell,...
+            BatteryThermalMass = BatteryThermalMassCell,...
+            CurrentDirectionality = simscape.battery.enum.cells.BatteryEnable.Disabled,...
+            SelfDischargeResistor = simscape.battery.enum.cells.BatteryEnable.Disabled,RCPairs = simscape.battery.enum.cells.RCPairs.noDynamics,...
+            CyclingAgingMethod = simscape.battery.enum.cells.CyclingAgingMethod.disabled,...
+            CalendarAgeResistance = simscape.battery.enum.cells.BatteryEnable.Disabled,...
+            CalendarAgeCapacity = simscape.battery.enum.cells.BatteryEnable.Disabled,...
+            ThermalModel = simscape.battery.enum.cells.BatteryThermalModel.LumpedThermalMass,...
+            HysteresisModel = simscape.battery.enum.cells.HysteresisModel.none,...
+            ReversibleHeatModel = simscape.battery.enum.cells.ReversibleHeatModel.Disabled,...
+            CalendarAgingMethod = simscape.battery.enum.cells.CalendarAgingMethod.equation,...
+            StorageVariable = simscape.battery.enum.cells.StorageVariable.OCV,stateOfCharge.priority = priority.none,...
+            numCycles.priority = priority.none,batteryVoltage.priority = priority.none,...
+            batteryCurrent.priority = priority.none,...
+            batteryTemperature.priority = priority.none);
+        balancingSwitch = foundation.electrical.elements.controlled_switch(R_closed = CellBalancingClosedResistance,...
+            G_open = CellBalancingOpenConductance,Threshold = CellBalancingThreshold);
+        balancingResistor = foundation.electrical.elements.resistor(R = CellBalancingResistance);
+        CoolantResistor = foundation.thermal.elements.resistance(resistance = CoolantResistance/P);
+    end
+
+    components(Access=private)
+        PositiveAdapter = BatteryPackLibraryLumpingAdapters.ElectricalLumpingAdapter(...
+            CellsInParallel = P);
+        NegativeAdapter = BatteryPackLibraryLumpingAdapters.ElectricalLumpingAdapter(...
+            CellsInParallel = P);
+        ThermalAdapter = BatteryPackLibraryLumpingAdapters.ThermalLumpingAdapter(...
+            CellsInParallel = P);
+    end
+
+    connections
+        connect(n,NegativeAdapter.LumpedNode);
+        connect(NegativeAdapter.CellNode,Cell1.n);
+        connect(p,PositiveAdapter.LumpedNode);
+        connect(PositiveAdapter.CellNode,Cell1.p);
+        connect(Cell1.H,ThermalAdapter.CellNode);
+        connect(PositiveAdapter.LumpedNode,balancingSwitch.p);
+        connect(balancingSwitch.n,balancingResistor.p);
+        connect(balancingResistor.n,NegativeAdapter.LumpedNode);
+        connect(enableCellBalancing,balancingSwitch.vT);
+        connect(ThermalAdapter.LumpedNode,CoolantResistor.A);
+        connect(CoolantResistor.B,ClntH);
+    end
+
+    annotations
+        [p] : Side=top;
+        [n] : Side=bottom;
+        UILayout = [UIGroup("Main",BatteryCapacityCell,ExtrapolationMethodCell),...
+            UIGroup("Open Circuit Voltage",SOCBreakpointsCell,TemperatureBreakpointsCell,OpenCircuitVoltageThermalCell,VoltageRangeCell),...
+            UIGroup("Overpotential",ResistanceSOCBreakpointsCell,ResistanceTemperatureBreakpointsCell,R0ThermalCell),...
+            UIGroup("Thermal",BatteryThermalMassCell,CoolantResistance),...
+            UIGroup("Cell Balancing",CellBalancingClosedResistance,CellBalancingOpenConductance,CellBalancingThreshold,CellBalancingResistance)];
+        Icon = 'parallelAssembly.svg';
+    end
+end
